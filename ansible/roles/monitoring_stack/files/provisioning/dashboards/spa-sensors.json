@@ -54,6 +54,35 @@
     },
     {
       "datasource": { "type": "prometheus", "uid": "P4169E866C3094E38" },
+      "description": "Беспроводной Inkbird IBS-TH2 за окном; по среднесуточной температуре /reports определяет холодный период (п. 91 СанПиН)",
+      "fieldConfig": {
+        "defaults": {
+          "color": { "mode": "thresholds" },
+          "mappings": [],
+          "thresholds": { "mode": "absolute", "steps": [{ "color": "blue", "value": null }, { "color": "green", "value": 10.01 }] },
+          "unit": "celsius"
+        },
+        "overrides": []
+      },
+      "gridPos": { "h": 4, "w": 3, "x": 4, "y": 0 },
+      "id": 15,
+      "options": {
+        "colorMode": "value",
+        "graphMode": "area",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false },
+        "textMode": "auto"
+      },
+      "pluginVersion": "11.0.0",
+      "targets": [
+        { "datasource": { "type": "prometheus", "uid": "P4169E866C3094E38" }, "expr": "spa_outdoor_temperature_celsius", "legendFormat": "улица", "refId": "A" }
+      ],
+      "title": "На улице",
+      "type": "stat"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "P4169E866C3094E38" },
       "fieldConfig": {
         "defaults": {
           "color": { "mode": "thresholds" },
@@ -63,7 +92,7 @@
         },
         "overrides": []
       },
-      "gridPos": { "h": 4, "w": 4, "x": 4, "y": 0 },
+      "gridPos": { "h": 4, "w": 3, "x": 7, "y": 0 },
       "id": 2,
       "options": {
         "colorMode": "value",
@@ -96,7 +125,7 @@
         },
         "overrides": []
       },
-      "gridPos": { "h": 4, "w": 4, "x": 8, "y": 0 },
+      "gridPos": { "h": 4, "w": 4, "x": 10, "y": 0 },
       "id": 11,
       "options": {
         "colorMode": "value",
@@ -137,7 +166,7 @@
         },
         "overrides": []
       },
-      "gridPos": { "h": 4, "w": 4, "x": 12, "y": 0 },
+      "gridPos": { "h": 4, "w": 3, "x": 14, "y": 0 },
       "id": 3,
       "options": {
         "colorMode": "background",
@@ -171,7 +200,7 @@
         },
         "overrides": []
       },
-      "gridPos": { "h": 4, "w": 4, "x": 16, "y": 0 },
+      "gridPos": { "h": 4, "w": 3, "x": 17, "y": 0 },
       "id": 12,
       "options": {
         "colorMode": "value",
@@ -268,7 +297,8 @@
           "expr": "spa_temperature_celsius",
           "legendFormat": "{{sensor}}",
           "refId": "A"
-        }
+        },
+        { "datasource": { "type": "prometheus", "uid": "P4169E866C3094E38" }, "expr": "spa_outdoor_temperature_celsius", "legendFormat": "улица ({{sensor}})", "refId": "B" }
       ],
       "title": "Температура во времени",
       "type": "timeseries"
@@ -394,8 +424,86 @@
       "type": "text"
     },
     {
+      "datasource": { "type": "prometheus", "uid": "P4169E866C3094E38" },
+      "description": "Угол сервопривода SG90 (0–180°); проход 0 -> 180 -> 0 запускает кнопка вместе с замером",
+      "fieldConfig": {
+        "defaults": {
+          "color": { "mode": "palette-classic" },
+          "custom": { "drawStyle": "line", "lineInterpolation": "stepAfter", "lineWidth": 2, "fillOpacity": 10, "showPoints": "never", "spanNulls": true },
+          "min": 0, "max": 180,
+          "unit": "degree"
+        },
+        "overrides": []
+      },
+      "gridPos": { "h": 7, "w": 10, "x": 0, "y": 29 },
+      "id": 16,
+      "options": {
+        "legend": { "displayMode": "list", "placement": "bottom", "showLegend": false },
+        "tooltip": { "mode": "single", "sort": "none" }
+      },
+      "pluginVersion": "11.0.0",
+      "targets": [
+        { "datasource": { "type": "prometheus", "uid": "P4169E866C3094E38" }, "expr": "spa_servo_angle_degrees", "legendFormat": "угол", "refId": "A" }
+      ],
+      "title": "Серва: угол",
+      "type": "timeseries"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "P4169E866C3094E38" },
+      "description": "Сила сигнала последней Bluetooth-рассылки беспроводного датчика. Хуже −90 дБм — датчик теряется",
+      "fieldConfig": {
+        "defaults": {
+          "color": { "mode": "palette-classic" },
+          "custom": { "drawStyle": "line", "lineWidth": 2, "fillOpacity": 0, "showPoints": "never", "spanNulls": false },
+          "unit": "dBm"
+        },
+        "overrides": []
+      },
+      "gridPos": { "h": 7, "w": 10, "x": 10, "y": 29 },
+      "id": 17,
+      "options": {
+        "legend": { "displayMode": "list", "placement": "bottom", "showLegend": true },
+        "tooltip": { "mode": "multi", "sort": "none" }
+      },
+      "pluginVersion": "11.0.0",
+      "targets": [
+        { "datasource": { "type": "prometheus", "uid": "P4169E866C3094E38" }, "expr": "spa_sensor_rssi_dbm", "legendFormat": "{{sensor}}", "refId": "A" }
+      ],
+      "title": "Bluetooth: сила сигнала",
+      "type": "timeseries"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "P4169E866C3094E38" },
+      "description": "Сколько раз нажимали кнопку замера за выбранный период",
+      "fieldConfig": {
+        "defaults": {
+          "color": { "mode": "fixed", "fixedColor": "text" },
+          "mappings": [],
+          "decimals": 0,
+          "unit": "none"
+        },
+        "overrides": []
+      },
+      "gridPos": { "h": 7, "w": 4, "x": 20, "y": 29 },
+      "id": 18,
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false },
+        "textMode": "auto"
+      },
+      "pluginVersion": "11.0.0",
+      "targets": [
+        { "datasource": { "type": "prometheus", "uid": "P4169E866C3094E38" }, "expr": "sum(increase(spa_button_presses_total[$__range]))", "instant": true, "legendFormat": "нажатий", "refId": "A" }
+      ],
+      "title": "Нажатий кнопки",
+      "type": "stat"
+    },
+    {
       "collapsed": true,
-      "gridPos": { "h": 1, "w": 24, "x": 0, "y": 29 },
+      "gridPos": { "h": 1, "w": 24, "x": 0, "y": 36 },
       "id": 10,
       "panels": [
         {
@@ -522,11 +630,11 @@
       }
     ]
   },
-  "time": { "from": "now-1h", "to": "now" },
+  "time": { "from": "now-24h", "to": "now" },
   "timepicker": {},
   "timezone": "",
   "title": "SPA — Датчики",
   "uid": "spa-sensors",
-  "version": 6,
+  "version": 8,
   "weekStart": ""
 }

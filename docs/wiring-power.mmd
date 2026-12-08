@@ -46,19 +46,18 @@ flowchart TB
 
   subgraph SERVO["6. Серва SG90 (питание НЕ от Pi)"]
     direction LR
-    sp["Плюс блока 5 В"] --> sR["красный"]
-    sm["Минус блока 5 В"] --> sB["коричневый"]
-    sS0["Клемма IO12"] --> sS["оранжевый"]
-    sC["Конденсатор 470-1000 мкФ 10 В:<br/>плюс к красному, минус к коричневому"]
+    sp["Плюс блока 5 В"] --> sR["+5 В: средний провод<br/>(красный или оранжевый)"]
+    sm["Минус блока 5 В"] --> sB["GND: коричневый (крайний)"]
+    sS0["Клемма IO12"] --> sS["сигнал: другой крайний<br/>(оранжевый или жёлтый)"]
+    sC["Конденсатор 470-1000 мкФ 10 В:<br/>плюс к среднему (+5 В), минус к коричневому"]
   end
 
-  subgraph TH["7. Тепловизор MLX90640 (только 3V)"]
+  subgraph TH["7. Тепловизор MLX90640 на плате"]
     direction LR
-    th3["Рейка 3V"] --> thV["VDD: дальняя от ключа, справа"]
-    thG0["Рейка GND"] --> thG["GND: дальняя от ключа, слева<br/>(звонится с корпусом)"]
-    thD0["Клемма SDA"] --> thD["SDA: у ключа, справа"]
-    thC0["Клемма SCL"] --> thC["SCL: у ключа, слева"]
-    thK["Конденсаторы 10 мкФ и 100 нФ<br/>между VDD и GND у датчика"]
+    th3["Рейка 3V (не 5V)"] --> thV["VIN"]
+    thG0["Рейка GND"] --> thG["GND"]
+    thC0["Клемма SCL"] --> thC["SCL"]
+    thD0["Клемма SDA"] --> thD["SDA"]
   end
 
   end
@@ -80,4 +79,4 @@ flowchart TB
   class bhC0,bhD0,dhS0,miB0,miR0,miO0,btS0,sS0,thD0,thC0 sig
   class PSUM,sp,sm,sC v5
   class bhA0,btV0 nc
-  class bhV,bhG,bhC,bhD,bhA,dhV,dhG,dhS,miV,miG,miL,miB,miR,miO,btS,btG,btV,sR,sB,sS,thV,thG,thD,thC,thK pin
+  class bhV,bhG,bhC,bhD,bhA,dhV,dhG,dhS,miV,miG,miL,miB,miR,miO,btS,btG,btV,sR,sB,sS,thV,thG,thD,thC pin

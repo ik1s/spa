@@ -60,3 +60,27 @@
 - name: Unblock Bluetooth (rfkill)
   ansible.builtin.command: rfkill unblock bluetooth
   when: "'Soft blocked: yes' in bt_rfkill.stdout"
+
+# I2S-микрофон GY-SPH0645 (BCLK GPIO18, LRCL GPIO19, DOUT GPIO20, SEL на GND -> левый канал).
+# dtparam=i2s=on включает I2S; в стандартном config.txt строка есть, но закомментирована.
+# adau7002-simple: драйвер-кодек только на запись (ADAU7002), подходит как «пустой» кодек для
+# I2S-микрофона; Pi ведущий по тактам (BCLK и LRCL выдаёт Pi). Появляется карта записи ALSA
+# «adau7002». Нужна перезагрузка.
+- name: Enable I2S
+  ansible.builtin.lineinfile:
+    path: /boot/firmware/config.txt
+    regexp: '^#?dtparam=i2s='
+    line: dtparam=i2s=on
+  register: i2s_param
+
+- name: Enable I2S microphone overlay (SPH0645 via adau7002-simple)
+  ansible.builtin.lineinfile:
+    path: /boot/firmware/config.txt
+    line: dtoverlay=adau7002-simple
+    insertafter: EOF
+  register: i2s_overlay
+
+- name: Tell that a reboot is needed for the I2S microphone
+  ansible.builtin.debug:
+    msg: "config.txt changed: reboot the host to get the adau7002 capture card"
+  when: i2s_param.changed or i2s_overlay.changed

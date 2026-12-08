@@ -15,7 +15,7 @@ flowchart LR
   MIC["SPH0645<br/>микрофон I2S"]
   SERVO["Серва SG90"]
   BTN["Кнопка KY-004<br/>(средний вывод не подключать)"]
-  THERM["Тепловизор MLX90640ESF-BAB<br/>адрес 0x33"]
+  THERM["Тепловизор MLX90640 на плате<br/>адрес 0x33"]
 
   GCLK ---|"DATA"| DHT
   SDA ---|"SDA"| BH
@@ -23,7 +23,7 @@ flowchart LR
   IO18 ---|"BCLK"| MIC
   IO19 ---|"LRCL"| MIC
   IO20 ---|"DOUT"| MIC
-  IO12 -->|"сигнал (оранжевый)"| SERVO
+  IO12 -->|"сигнал (крайний, жёлтый или оранжевый)"| SERVO
   IO23 ---|"S"| BTN
   SDA ---|"SDA"| THERM
   SCL ---|"SCL"| THERM

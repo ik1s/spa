@@ -39,6 +39,9 @@ _RETRY_PAUSE_SECONDS = 1.1
 _RECONNECT_AFTER_FAILURES = 3
 _RECONNECT_COOLDOWN_SECONDS = 60
 
+# Запас времени замера на быстрый возврат сервы в начальный угол перед медленным проходом.
+_SWEEP_MARGIN_SECONDS = 5
+
 
 class Collector:
     """Опрашивает все датчики из конфига в фоновом потоке."""
@@ -62,6 +65,9 @@ class Collector:
         # Угол сервы в момент снимка (функция без аргументов), если серва подключена: по нему в
         # отчёте видно, в какую сторону смотрел тепловизор.
         self.servo_angle = None
+        # Серва (Servo) или None: во время замера она медленно проходит туда и обратно, чтобы
+        # закреплённый на ней тепловизор осмотрел всё помещение.
+        self.servo = None
         # id текущего замера (время начала ГГГГММДД_ЧЧММСС) для метки session, None вне замера.
         self.session_id = None
         # Сколько опросов подряд датчик отвечает ошибкой и когда его переподключали в последний раз.
@@ -109,6 +115,10 @@ class Collector:
                 metrics.clear_sessions()
                 metrics.collection_session_start.labels(session=self.session_id).set(int(started))
         log.info("measurement %s for %g s", "restarted" if restarted else "started", self.duration)
+        if self.servo is not None and not self.always_on:
+            # Проход 0 -> 180 -> 0 растягивается на весь замер (с запасом на быстрый возврат в 0°
+            # в начале), повторное нажатие начинает его заново вместе с отсчётом времени.
+            self.servo.sweep(duration=max(10.0, self.duration - _SWEEP_MARGIN_SECONDS), restart=True)
         self._wake.set()
         return self.collection_status()
 
@@ -118,6 +128,8 @@ class Collector:
             self._session_until = None
         if was_running:
             log.info("measurement stopped by request")
+            if self.servo is not None:
+                self.servo.stop()
         self._wake.set()
         return self.collection_status()
 
@@ -404,16 +416,22 @@ def main():
     if cfg["servo"]["enabled"]:
         servo = Servo(cfg["servo"])
         servo.on_move = metrics.servo_angle_degrees.set
+        servo.on_sweep = lambda sweeping: metrics.servo_sweeping.set(1 if sweeping else 0)
         collector.servo_angle = lambda: servo.status()["angle"]
+        collector.servo = servo
 
     def on_button_press():
-        # Кнопка запускает замер; если подключена серва, она заодно делает проход.
+        metrics.button_presses_total.inc()
+        if collector.always_on:
+            # Замеров нет (опрос идёт всегда): кнопка только запускает обычный проход сервы.
+            if servo is not None:
+                try:
+                    servo.sweep()
+                except ServoBusy:
+                    log.info("servo sweep already running")
+            return
+        # Кнопка запускает замер; серва (если подключена) проходит 0 -> 180 -> 0 за время замера.
         collector.start_session()
-        if servo is not None:
-            try:
-                servo.sweep()
-            except ServoBusy:
-                log.info("servo sweep already running")
 
     button = None
     if cfg["button"]["enabled"]:

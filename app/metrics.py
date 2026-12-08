@@ -38,8 +38,14 @@ outdoor_temperature_celsius = Gauge(
 outdoor_humidity_percent = Gauge(
     "spa_outdoor_humidity_percent", "Outdoor relative humidity", ["sensor"], registry=registry
 )
-battery_percent = Gauge(
-    "spa_sensor_battery_percent", "Battery level reported by a wireless sensor", ["sensor"], registry=registry
+sensor_rssi_dbm = Gauge(
+    "spa_sensor_rssi_dbm", "Signal strength of the last advertisement from a Bluetooth sensor, dBm", ["sensor"], registry=registry
+)
+servo_sweeping = Gauge(
+    "spa_servo_sweeping", "1 while the servo sweep (min -> max -> min) is running, else 0", registry=registry
+)
+button_presses_total = Counter(
+    "spa_button_presses_total", "Total presses of the measurement button", registry=registry
 )
 servo_angle_degrees = Gauge(
     "spa_servo_angle_degrees", "Current servo angle in degrees (absent until the first command)", registry=registry
@@ -96,7 +102,7 @@ READINGS = {
     "thermal_mean_celsius": thermal_mean_celsius,
     "outdoor_temperature_celsius": outdoor_temperature_celsius,
     "outdoor_humidity_percent": outdoor_humidity_percent,
-    "battery_percent": battery_percent,
+    "rssi": sensor_rssi_dbm,
 }
 
 

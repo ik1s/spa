@@ -61,6 +61,7 @@ class Servo:
         self._sweeping = False
         self._enabled = False
         self.on_move = None  # необязательный обратный вызов: on_move(угол), для метрик
+        self.on_sweep = None  # необязательный обратный вызов: on_sweep(True/False) в начале и конце прохода
         self._thread = threading.Thread(target=self._run, daemon=True)
         self._thread.start()
 
@@ -69,7 +70,7 @@ class Servo:
             return {
                 "enabled": self._enabled,
                 "angle": None if self._current is None else round(self._current, 1),
-                "target": self._plan[-1] if self._plan else None,
+                "target": self._plan[-1][0] if self._plan else None,
                 "sweeping": self._sweeping,
                 "min_angle": self.min_angle,
                 "max_angle": self.max_angle,
@@ -84,19 +85,53 @@ class Servo:
             raise ServoError(f"angle must be between {self.min_angle:g} and {self.max_angle:g}")
         with self._lock:
             # Обычная команда отменяет проход, если он шёл.
-            self._plan = [float(angle)]
+            cancelled = self._sweeping
+            # План: список пар (угол, скорость °/с).
+            self._plan = [(float(angle), self.speed)]
             self._sweeping = False
+        if cancelled:
+            log.info("servo sweep cancelled by a command to %g°", angle)
+            self._notify_sweep(False)
         self._wake.set()
         return float(angle)
 
-    def sweep(self):
-        """Пройти от min_angle до max_angle и обратно. Если проход уже идёт, ServoBusy."""
+    def sweep(self, duration: float = None, restart: bool = False):
+        """Пройти от min_angle до max_angle и обратно.
+
+        duration — за сколько секунд пройти туда и обратно (медленный осмотр во время замера);
+        без него проход идёт с обычной скоростью speed_deg_per_s. В начальную точку min_angle серва
+        сначала быстро возвращается на обычной скорости. Если проход уже идёт: ServoBusy, а при
+        restart=True проход начинается заново.
+        """
+        span = self.max_angle - self.min_angle
+        sweep_speed = self.speed if not duration else max(0.1, 2 * span / duration)
         with self._lock:
-            if self._sweeping:
+            if self._sweeping and not restart:
                 raise ServoBusy("sweep already running")
-            self._plan = [self.min_angle, self.max_angle, self.min_angle]
+            self._plan = [
+                (self.min_angle, self.speed),
+                (self.max_angle, sweep_speed),
+                (self.min_angle, sweep_speed),
+            ]
             self._sweeping = True
+        log.info("servo sweep started: %g° -> %g° -> %g° at %.1f°/s",
+                 self.min_angle, self.max_angle, self.min_angle, sweep_speed)
+        self._notify_sweep(True)
         self._wake.set()
+
+    def stop(self):
+        """Остановить движение (и проход) там, где серва сейчас."""
+        with self._lock:
+            cancelled = self._sweeping
+            self._plan = []
+            self._sweeping = False
+        if cancelled:
+            log.info("servo sweep stopped")
+            self._notify_sweep(False)
+
+    def _notify_sweep(self, sweeping: bool):
+        if self.on_sweep:
+            self.on_sweep(sweeping)
 
     def close(self):
         """Остановить поток и выключить ШИМ: серва перестаёт держать положение и греться."""
@@ -159,18 +194,31 @@ class Servo:
                 log.warning("servo error: %s", exc)
 
     def _move(self):
+        # Шаг считается по реально прошедшему времени, а не по числу итераций: запись в sysfs и
+        # планировщик удлиняют каждую итерацию, и на медленном 3-минутном проходе отставание
+        # копилось бы до минуты.
+        last_tick = time.monotonic()
         while not self._stop.is_set():
             with self._lock:
-                if not self._plan:
+                done = not self._plan
+                if done:
+                    # План выполнен; если это был проход, сообщаем о его конце (уже без замка).
+                    finished = self._sweeping
                     self._sweeping = False
-                    return
-                target = self._plan[0]
-                current = self._current
+                else:
+                    item = self._plan[0]
+                    target, speed = item
+                    current = self._current
+            if done:
+                if finished:
+                    log.info("servo sweep finished")
+                    self._notify_sweep(False)
+                return
             if current == target:
                 with self._lock:
                     # Очередь могла смениться командой из другого потока: убираем только
                     # тот угол, который действительно достигнут.
-                    if self._plan and self._plan[0] == target:
+                    if self._plan and self._plan[0] == item:
                         self._plan.pop(0)
                 continue
             if current is None:
@@ -179,7 +227,9 @@ class Servo:
                 self._current = nxt
                 self._enable()
             else:
-                step = self.speed * _STEP_SECONDS
+                now = time.monotonic()
+                step = speed * min(now - last_tick, 0.2)
+                last_tick = now
                 nxt = target if abs(target - current) <= step else current + step * (1 if target > current else -1)
                 with self._lock:
                     self._current = nxt
