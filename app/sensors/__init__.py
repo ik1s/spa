@@ -1,6 +1,7 @@
 from .base import Sensor, SensorError
 from .bh1750 import BH1750Sensor
 from .ble_inkbird import InkbirdSensor
+from .i2s_mic import I2SMicSensor
 from .dht11 import DHT11Sensor
 from .mlx90640 import MLX90640Sensor
 
@@ -12,6 +13,7 @@ SENSOR_TYPES = {
     "bh1750": BH1750Sensor,
     "mlx90640": MLX90640Sensor,
     "inkbird_ibs_th": InkbirdSensor,
+    "i2s_mic": I2SMicSensor,
 }
 
 

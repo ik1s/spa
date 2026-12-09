@@ -425,6 +425,33 @@
     },
     {
       "datasource": { "type": "prometheus", "uid": "P4169E866C3094E38" },
+      "description": "I2S-микрофон: эквивалентный уровень LAeq за 5 с и максимальный LAFmax, дБА. Нормы СанПиН (табл. 5.35) для жилых комнат: день 40/55, ночь 30/45 дБА (эквивалентный/максимальный). Без калибровки по шумомеру значения приблизительные",
+      "fieldConfig": {
+        "defaults": {
+          "color": { "mode": "palette-classic" },
+          "custom": { "drawStyle": "line", "lineWidth": 2, "fillOpacity": 0, "showPoints": "never", "spanNulls": false,
+                      "thresholdsStyle": { "mode": "dashed" } },
+          "thresholds": { "mode": "absolute", "steps": [{ "color": "transparent", "value": null }, { "color": "orange", "value": 40 }, { "color": "red", "value": 55 }] },
+          "unit": "dB"
+        },
+        "overrides": []
+      },
+      "gridPos": { "h": 8, "w": 24, "x": 0, "y": 29 },
+      "id": 19,
+      "options": {
+        "legend": { "displayMode": "list", "placement": "bottom", "showLegend": true },
+        "tooltip": { "mode": "multi", "sort": "none" }
+      },
+      "pluginVersion": "11.0.0",
+      "targets": [
+        { "datasource": { "type": "prometheus", "uid": "P4169E866C3094E38" }, "expr": "spa_noise_laeq_db", "legendFormat": "LAeq {{sensor}}", "refId": "A" },
+        { "datasource": { "type": "prometheus", "uid": "P4169E866C3094E38" }, "expr": "spa_noise_lamax_db", "legendFormat": "LAmax {{sensor}}", "refId": "B" }
+      ],
+      "title": "Шум, дБА",
+      "type": "timeseries"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "P4169E866C3094E38" },
       "description": "Угол сервопривода SG90 (0–180°); проход 0 -> 180 -> 0 запускает кнопка вместе с замером",
       "fieldConfig": {
         "defaults": {
@@ -435,7 +462,7 @@
         },
         "overrides": []
       },
-      "gridPos": { "h": 7, "w": 10, "x": 0, "y": 29 },
+      "gridPos": { "h": 7, "w": 10, "x": 0, "y": 37 },
       "id": 16,
       "options": {
         "legend": { "displayMode": "list", "placement": "bottom", "showLegend": false },
@@ -459,7 +486,7 @@
         },
         "overrides": []
       },
-      "gridPos": { "h": 7, "w": 10, "x": 10, "y": 29 },
+      "gridPos": { "h": 7, "w": 10, "x": 10, "y": 37 },
       "id": 17,
       "options": {
         "legend": { "displayMode": "list", "placement": "bottom", "showLegend": true },
@@ -484,7 +511,7 @@
         },
         "overrides": []
       },
-      "gridPos": { "h": 7, "w": 4, "x": 20, "y": 29 },
+      "gridPos": { "h": 7, "w": 4, "x": 20, "y": 37 },
       "id": 18,
       "options": {
         "colorMode": "value",
@@ -503,7 +530,7 @@
     },
     {
       "collapsed": true,
-      "gridPos": { "h": 1, "w": 24, "x": 0, "y": 36 },
+      "gridPos": { "h": 1, "w": 24, "x": 0, "y": 44 },
       "id": 10,
       "panels": [
         {
@@ -635,6 +662,6 @@
   "timezone": "",
   "title": "SPA — Датчики",
   "uid": "spa-sensors",
-  "version": 8,
+  "version": 9,
   "weekStart": ""
 }

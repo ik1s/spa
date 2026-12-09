@@ -38,6 +38,12 @@ outdoor_temperature_celsius = Gauge(
 outdoor_humidity_percent = Gauge(
     "spa_outdoor_humidity_percent", "Outdoor relative humidity", ["sensor"], registry=registry
 )
+noise_laeq_db = Gauge(
+    "spa_noise_laeq_db", "Equivalent A-weighted sound level LAeq over the last poll interval, dB", ["sensor"], registry=registry
+)
+noise_lamax_db = Gauge(
+    "spa_noise_lamax_db", "Maximum A-weighted sound level LAFmax over the last poll interval, dB", ["sensor"], registry=registry
+)
 sensor_rssi_dbm = Gauge(
     "spa_sensor_rssi_dbm", "Signal strength of the last advertisement from a Bluetooth sensor, dBm", ["sensor"], registry=registry
 )
@@ -103,6 +109,8 @@ READINGS = {
     "outdoor_temperature_celsius": outdoor_temperature_celsius,
     "outdoor_humidity_percent": outdoor_humidity_percent,
     "rssi": sensor_rssi_dbm,
+    "noise_laeq_db": noise_laeq_db,
+    "noise_lamax_db": noise_lamax_db,
 }
 
 

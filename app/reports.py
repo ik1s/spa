@@ -52,6 +52,12 @@ ROWS = [
     ("outdoor_temperature", "Температура наружного воздуха", "°C",
      ("min_over_time(spa_outdoor_temperature_celsius{w})", "avg_over_time(spa_outdoor_temperature_celsius{w})",
       "max_over_time(spa_outdoor_temperature_celsius{w})")),
+    # Шум: минимум — самый тихий 5-секундный LAeq, среднее — эквивалентный уровень за замер
+    # (энергетическое среднее: 10·lg(среднее 10^(L/10)), 0,2302585 = ln(10)/10), максимум — LAFmax.
+    ("noise", "Шум", "дБА",
+     ("min_over_time(spa_noise_laeq_db{w})",
+      "10*log10(avg_over_time(exp(spa_noise_laeq_db*0.230258509){w}))",
+      "max_over_time(spa_noise_lamax_db{w})")),
     # Тепловизор: самый холодный пиксель за замер, среднее по кадрам, самый горячий пиксель.
     ("thermal", "Температура поверхностей (тепловизор)", "°C",
      ("min_over_time(spa_thermal_min_celsius{w})", "avg_over_time(spa_thermal_mean_celsius{w})",
@@ -153,8 +159,18 @@ class Reports:
         month_cold = datetime.fromtimestamp(ts).month in (10, 11, 12, 1, 2, 3, 4)
         return ("cold" if month_cold else "warm"), "определён по месяцу замера: уличного датчика нет"
 
-    def grade(self, key: str, season: str, value):
-        """ok (в оптимальном), warn (только в допустимом), bad (вне допустимого) или None (не оценивается)."""
+    def grade(self, key: str, season: str, value, column: str = None, period: str = None):
+        """ok (в оптимальном), warn (только в допустимом), bad (вне допустимого) или None (не оценивается).
+
+        Шум (key="noise") оценивается иначе: по нормам дня или ночи (period), среднее (column="mean",
+        эквивалентный уровень) — с порогом laeq, максимум (column="max") — с порогом lamax.
+        """
+        if key == "noise":
+            limits = self.norms.get("noise", {}).get(period or "day") or {}
+            limit = {"mean": limits.get("laeq"), "max": limits.get("lamax")}.get(column)
+            if value is None or limit is None:
+                return None
+            return "ok" if round(value, 1) <= limit else "bad"
         limits = self.norms.get(key, {}).get(season)
         if value is None or not limits:
             return None
@@ -379,15 +395,19 @@ class Reports:
         end = time.time() if running else session["end"]
         season, season_how = self.season_of(session["start"])
         th = self.thresholds(session, rows)
-        def cell(key, value):
-            grade = self.grade(key, season, value)
+        # СанПиН (табл. 5.35): день с 7 до 23 ч, ночь с 23 до 7 ч; берём по началу замера.
+        hour = datetime.fromtimestamp(session["start"]).hour
+        period = "day" if 7 <= hour < 23 else "night"
+
+        def cell(key, value, column):
+            grade = self.grade(key, season, value, column, period)
             cls = f"num {grade}" if grade else "num"
             hint = f" title=\"{_GRADE_TEXT[grade]}\"" if grade else ""
             return f"<td class=\"{cls}\"{hint}>{_num(value)}</td>"
 
         table_rows = "".join(
             f"<tr><td>{html.escape(title)}, {unit}</td><td>{html.escape(sensor)}</td>"
-            f"{cell(key, lo)}{cell(key, mean)}{cell(key, hi)}"
+            f"{cell(key, lo, 'min')}{cell(key, mean, 'mean')}{cell(key, hi, 'max')}"
             f"<td>{html.escape(self.norms.get(key, {}).get('text', '—'))}</td></tr>"
             for key, title, unit, sensor, lo, mean, hi in rows
         )
@@ -407,7 +427,7 @@ class Reports:
             f"длительность {_duration({'start': session['start'], 'end': end}, False)}.</p>"
             f"<p><a href=\"{html.escape(dashboard)}\">Графики за время замера в Grafana</a></p>"
             f"<p>Оценка по нормам {'холодного' if season == 'cold' else 'тёплого'} периода года"
-            f" ({html.escape(season_how)}): "
+            f" ({html.escape(season_how)}); шум — по нормам {'дня' if period == 'day' else 'ночи'}: "
             "<span class=\"legend ok\">в оптимальном диапазоне</span> "
             "<span class=\"legend warn\">в допустимом</span> "
             "<span class=\"legend bad\">вне допустимого</span></p>"
