@@ -161,6 +161,10 @@ class Collector:
             with self._lock:
                 self.session_id = None
             log.info("measurement finished")
+            if self.servo is not None:
+                # Замер закончился (по таймеру или по stop): плавно в начальное положение, чтобы
+                # следующий замер начинался без рывка.
+                self.servo.park()
         self._was_active = active
 
     def _run(self):
@@ -419,6 +423,10 @@ def main():
         servo.on_sweep = lambda sweeping: metrics.servo_sweeping.set(1 if sweeping else 0)
         collector.servo_angle = lambda: servo.status()["angle"]
         collector.servo = servo
+        # После запуска положение сервы неизвестно: первая команда всё равно ставит угол сразу.
+        # Делаем это при старте приложения, а не в начале замера; обычно серва уже стоит в начальном
+        # угле (её туда возвращает конец каждого замера), так что рывка почти нет.
+        servo.park()
 
     def on_button_press():
         metrics.button_presses_total.inc()

@@ -8,7 +8,9 @@ scrape_configs:
       - targets: ["localhost:8428"]
   # Наше приложение с датчиками. Оно работает на хосте, поэтому адрес
   # host.docker.internal (см. extra_hosts в docker-compose.yml), а не localhost.
+  # Интервал равен шагу опроса датчиков (polling.interval_seconds: 5 в app/config.yaml):
+  # при большем интервале часть опросов не попадает в базу (теряются пики шума).
   - job_name: sensors
-    scrape_interval: 10s
+    scrape_interval: 5s
     static_configs:
       - targets: ["host.docker.internal:7777"]

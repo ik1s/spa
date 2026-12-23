@@ -2,9 +2,9 @@
 
 Приложение ничего не хранит само. Пока идёт замер, оно отдаёт метрику
 spa_collection_session_start_timestamp_seconds{session="<ГГГГММДД_ЧЧММСС>"} (значение
-= время начала). VictoriaMetrics снимает её раз в scrape_interval (10 с), поэтому:
+= время начала). VictoriaMetrics снимает её раз в scrape_interval (5 с), поэтому:
 - список замеров = серии этой метрики (export API за последние lookback_days);
-- конец замера = время последнего отсчёта серии (точность около 10 с);
+- конец замера = время последнего отсчёта серии (точность около 5 с);
 - min/среднее/max по датчику = min/avg/max_over_time за интервал замера.
 
 Страницы:
@@ -35,6 +35,11 @@ MARK_COLD = (0, 229, 255)      # холоднее воздуха комнаты 
 MARK_DEW = (255, 255, 255)     # холоднее точки росы: конденсат и плесень
 
 
+# Вместо запроса — энергетическое среднее по сырым отсчётам метрики (считается в Python).
+# Запрос вида 10*log10(avg_over_time(exp(x*0.23)[окно])) VictoriaMetrics считает как подзапрос с
+# шагом по умолчанию, и на коротком окне (минута) он часто не попадает ни в одну точку: пусто.
+ENERGY_MEAN = "energy_mean:"
+
 # Строки таблицы: ключ норматива -> (название, единица, запросы min/среднее/max).
 # {w} заменяется окном замера, например [190s].
 ROWS = [
@@ -53,10 +58,10 @@ ROWS = [
      ("min_over_time(spa_outdoor_temperature_celsius{w})", "avg_over_time(spa_outdoor_temperature_celsius{w})",
       "max_over_time(spa_outdoor_temperature_celsius{w})")),
     # Шум: минимум — самый тихий 5-секундный LAeq, среднее — эквивалентный уровень за замер
-    # (энергетическое среднее: 10·lg(среднее 10^(L/10)), 0,2302585 = ln(10)/10), максимум — LAFmax.
+    # (энергетическое среднее 10·lg(среднее 10^(L/10)) по сырым отсчётам), максимум — LAFmax.
     ("noise", "Шум", "дБА",
      ("min_over_time(spa_noise_laeq_db{w})",
-      "10*log10(avg_over_time(exp(spa_noise_laeq_db*0.230258509){w}))",
+      ENERGY_MEAN + "spa_noise_laeq_db",
       "max_over_time(spa_noise_lamax_db{w})")),
     # Тепловизор: самый холодный пиксель за замер, среднее по кадрам, самый горячий пиксель.
     ("thermal", "Температура поверхностей (тепловизор)", "°C",
@@ -133,10 +138,33 @@ class Reports:
         window = f"[{int(at - session['start']) + 15}s]"
         rows = []
         for key, title, unit, exprs in ROWS:
-            lo, mean, hi = (self._query(e.replace("{w}", window), at) for e in exprs)
-            for sensor in sorted(mean):
-                rows.append((key, title, unit, sensor, lo.get(sensor), mean[sensor], hi.get(sensor)))
+            lo, mean, hi = (
+                self._energy_mean(e[len(ENERGY_MEAN):], session["start"], at) if e.startswith(ENERGY_MEAN)
+                else self._query(e.replace("{w}", window), at)
+                for e in exprs
+            )
+            # Строка есть, если у датчика нашлось хоть одно значение (а не только среднее).
+            for sensor in sorted(set(lo) | set(mean) | set(hi)):
+                rows.append((key, title, unit, sensor, lo.get(sensor), mean.get(sensor), hi.get(sensor)))
         return rows
+
+    def _energy_mean(self, metric: str, start: float, end: float) -> dict:
+        """Энергетическое среднее уровней в дБ за [start, end]: 10·lg(среднее 10^(L/10)), по датчикам."""
+        raw = self._get("/api/v1/export", {"match[]": metric, "start": int(start), "end": int(end) + 1})
+        sums = {}
+        for line in raw.splitlines():
+            if not line.strip():
+                continue
+            series = json.loads(line)
+            sensor = series["metric"].get("sensor", "")
+            # null в выгрузке — отметка, что ряд пропал (конец замера), их пропускаем.
+            values = [v for v, t in zip(series["values"], series["timestamps"])
+                      if v is not None and start <= t / 1000 <= end]
+            if values:
+                acc = sums.setdefault(sensor, [0.0, 0])
+                acc[0] += sum(10 ** (v / 10) for v in values)
+                acc[1] += len(values)
+        return {sensor: 10 * math.log10(total / n) for sensor, (total, n) in sums.items()}
 
     # --- оценка по нормативам ---
 
@@ -198,8 +226,8 @@ class Reports:
         """
         rows = rows if rows is not None else self.stats(session)
         # Строка stats(): (ключ, название, единица, датчик, min, среднее, max).
-        temps = [r[5] for r in rows if r[0] == "temperature_celsius"]
-        hums = [r[5] for r in rows if r[0] == "humidity_percent"]
+        temps = [r[5] for r in rows if r[0] == "temperature_celsius" and r[5] is not None]
+        hums = [r[5] for r in rows if r[0] == "humidity_percent" and r[5] is not None]
         air = sum(temps) / len(temps) if temps else None
         rh = sum(hums) / len(hums) if hums else None
         return {
@@ -432,8 +460,8 @@ class Reports:
             "<span class=\"legend warn\">в допустимом</span> "
             "<span class=\"legend bad\">вне допустимого</span></p>"
             f"{table}"
-            "<p class=\"note\">Значения из VictoriaMetrics (отсчёты раз в 10 с), время окончания замера "
-            "с точностью до 10 с. Нормативы для жилой комнаты по СанПиН 1.2.3685-21; микроклимат "
+            "<p class=\"note\">Значения из VictoriaMetrics (отсчёты раз в 5 с), время окончания замера "
+            "с точностью до 5 с. Нормативы для жилой комнаты по СанПиН 1.2.3685-21; микроклимат "
             "нормируется в обслуживаемой зоне (0,1–2,0 м от пола, не ближе 0,5 м от стен, окон и "
             "отопления). Результаты бытовых датчиков не заменяют замеров аккредитованной лаборатории.</p>"
             + self._heat_loss_html(sid, th)

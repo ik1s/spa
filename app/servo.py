@@ -43,6 +43,10 @@ class Servo:
             raise ValueError("servo pulse widths are out of range")
         if self.speed <= 0:
             raise ValueError("servo speed_deg_per_s must be positive")
+        # Плавный возврат в начальный угол (перед проходом и после замера), чтобы серва не дёргалась.
+        self.return_speed = float(cfg.get("return_speed_deg_per_s", 20))
+        if self.return_speed <= 0:
+            raise ValueError("servo return_speed_deg_per_s must be positive")
 
         chip = cfg.get("pwm_chip", 0)
         channel = cfg.get("pwm_channel", 0)
@@ -76,8 +80,11 @@ class Servo:
                 "max_angle": self.max_angle,
             }
 
-    def set_angle(self, angle) -> float:
-        """Задать целевой угол. Проверяет значение и сразу возвращается: движение идёт в потоке."""
+    def set_angle(self, angle, speed: float = None) -> float:
+        """Задать целевой угол. Проверяет значение и сразу возвращается: движение идёт в потоке.
+
+        speed — скорость этого поворота, °/с (по умолчанию speed_deg_per_s).
+        """
         # bool это подкласс int, но True вместо угла почти наверняка ошибка клиента.
         if isinstance(angle, bool) or not isinstance(angle, (int, float)):
             raise ServoError("angle must be a number")
@@ -87,7 +94,7 @@ class Servo:
             # Обычная команда отменяет проход, если он шёл.
             cancelled = self._sweeping
             # План: список пар (угол, скорость °/с).
-            self._plan = [(float(angle), self.speed)]
+            self._plan = [(float(angle), speed or self.speed)]
             self._sweeping = False
         if cancelled:
             log.info("servo sweep cancelled by a command to %g°", angle)
@@ -109,7 +116,7 @@ class Servo:
             if self._sweeping and not restart:
                 raise ServoBusy("sweep already running")
             self._plan = [
-                (self.min_angle, self.speed),
+                (self.min_angle, self.return_speed),
                 (self.max_angle, sweep_speed),
                 (self.min_angle, sweep_speed),
             ]
@@ -118,6 +125,14 @@ class Servo:
                  self.min_angle, self.max_angle, self.min_angle, sweep_speed)
         self._notify_sweep(True)
         self._wake.set()
+
+    def park(self):
+        """Плавно вернуться в начальный угол min_angle (скорость return_speed_deg_per_s)."""
+        with self._lock:
+            already = self._current == self.min_angle and not self._plan
+        if not already:
+            log.info("servo returning to %g° at %g°/s", self.min_angle, self.return_speed)
+            self.set_angle(self.min_angle, speed=self.return_speed)
 
     def stop(self):
         """Остановить движение (и проход) там, где серва сейчас."""
