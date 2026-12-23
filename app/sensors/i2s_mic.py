@@ -69,6 +69,7 @@ class I2SMicSensor(Sensor):
         self._blocks = collections.deque(maxlen=int(60 / _BLOCK_SECONDS))
         self._last_read = 0.0
         self._error = None
+        self._silent = None  # True, пока микрофон шлёт одни нули (для лога смены состояния)
         self._proc = None
         self._stop = threading.Event()
         if np is None:
@@ -95,8 +96,10 @@ class I2SMicSensor(Sensor):
                 self._proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
             except OSError as exc:
                 self._set_error(f"cannot start arecord: {exc}")
+                log.warning("%s: cannot start arecord: %s", self.name, exc)
                 self._stop.wait(10)
                 continue
+            log.info("%s: capturing from %s, %d Hz, channel %d", self.name, self.device, self.rate, self.channel)
             while not self._stop.is_set():
                 data = self._proc.stdout.read(block_bytes)
                 if len(data) < block_bytes:
@@ -116,7 +119,15 @@ class I2SMicSensor(Sensor):
 
     def _process(self, data: bytes):
         samples = np.frombuffer(data, dtype="<i4").reshape(-1, 2)[:, self.channel]
-        if not samples.any():
+        silent = not samples.any()
+        if silent != self._silent:
+            # В лог только смену состояния, а не каждый блок (их 8 в секунду).
+            if silent:
+                log.warning("%s: microphone sends only zeros (check power, BCLK/LRCL, DOUT)", self.name)
+            elif self._silent is not None:
+                log.info("%s: microphone signal restored", self.name)
+            self._silent = silent
+        if silent:
             level = None  # одни нули: микрофон молчит (не подключён или не тактируется)
         else:
             x = samples.astype(np.float64) / 2 ** 31
