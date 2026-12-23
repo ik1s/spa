@@ -181,6 +181,8 @@
         {
           "datasource": { "type": "prometheus", "uid": "P4169E866C3094E38" },
           "expr": "spa_collection_enabled",
+          "instant": true,
+          "range": false,
           "legendFormat": "collection",
           "refId": "A"
         }
@@ -215,6 +217,8 @@
         {
           "datasource": { "type": "prometheus", "uid": "P4169E866C3094E38" },
           "expr": "spa_collection_remaining_seconds",
+          "instant": true,
+          "range": false,
           "legendFormat": "осталось",
           "refId": "A"
         }
@@ -662,6 +666,6 @@
   "timezone": "",
   "title": "SPA — Датчики",
   "uid": "spa-sensors",
-  "version": 9,
+  "version": 10,
   "weekStart": ""
 }

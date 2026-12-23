@@ -43,7 +43,7 @@ sensors:
     channel: 0                  # SEL/L/R на GND -> левый канал (0), на 3V -> правый (1)
     rate: 48000
     sensitivity_dbfs: -26       # SPH0645 и INMP441: −26 дБFS при 94 дБ SPL (1 кГц)
-    calibration_offset_db: 0    # поправка по эталонному шумомеру (пока не калибровали)
+    calibration_offset_db: -9.2 # по телефону 2026-12-23 на ~52 дБА (на 68 дБА выходило -6.2)
     window_seconds: 10
 
   - name: mlx90640_1   # тепловизор MLX90640ESF-BAB (55x35°), подключён 2026-11-26
